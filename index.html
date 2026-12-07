@@ -90,9 +90,12 @@ header{text-align:center;padding:0 16px}
 .rail{
   display:flex;align-items:center;gap:calc(var(--card-w) * -0.08);
   overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;
-  padding:calc(var(--card-h) * .08) calc(50% - var(--card-w) / 2);
+  padding:calc(var(--card-h) * .08) 0;
   perspective:1100px;
 }
+/* Empty space at each end so the first and last covers can reach the middle. These are real boxes rather than
+   padding because Safari on iPhone and iPad leaves end padding out of the scroll area, which stops the swipe early. */
+.rail .edge{flex:none;width:calc(50% - var(--card-w) / 2);height:1px}
 .rail::-webkit-scrollbar{display:none}
 .card{
   flex:none;width:var(--card-w);height:var(--card-h);scroll-snap-align:center;position:relative;
@@ -258,6 +261,10 @@ const cards = GAMES.map((g, i) => {
   rail.appendChild(b);
   return b;
 });
+// spacers either side of the covers (see .rail .edge)
+const edge = () => { const e = document.createElement('div'); e.className = 'edge'; e.setAttribute('aria-hidden', 'true'); return e; };
+rail.insertBefore(edge(), rail.firstChild);
+rail.appendChild(edge());
 const dotBtns = GAMES.map((g, i) => {
   const d = document.createElement('button');
   d.type = 'button'; d.setAttribute('aria-label', g.title); d.addEventListener('click', () => go(i));
