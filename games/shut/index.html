@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Shut the Board">
+<meta name="theme-color" content="#5e2c0e">
+<title>Shut the Board</title>
+<link rel="stylesheet" href="../../assets/kit.css">
+<style>
+/* Layout: portrait = top bar, player cards, status, the wooden board (number tiles above the dice), action row.
+   Landscape = board on the left, side rail on the right. */
+:root{
+  --bg1:#94491a; --bg2:#2c1206;
+  --muted:#ffe3c8; --panel:rgba(40,14,0,.45); --line:rgba(255,227,200,.55);
+  --accent:#ffc24d; --accent-2:#e09a12; --accent-ink:#3a1800;
+  --die:clamp(54px,min(20vw,13vh),116px);
+  --th:clamp(76px,min(20vh,30vw),230px);
+}
+.page{height:100%;display:grid;gap:10px;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto auto minmax(min-content,1fr) auto;
+  grid-template-areas:"top" "players" "status" "board" "actions"}
+.topbar{grid-area:top}
+.players{grid-area:players}
+.players.n1{grid-template-columns:1fr}
+.status{grid-area:status}
+.actions{grid-area:actions;display:flex;gap:10px;justify-content:center}
+.actions .btn{flex:1;max-width:220px;min-height:52px}
+.actions #btnRoll{flex:2;max-width:340px}
+.board{grid-area:board;min-width:0;border-radius:20px;padding:clamp(10px,2.4vmin,20px);display:flex;flex-direction:column;
+  background:repeating-linear-gradient(92deg,rgba(255,255,255,.05) 0 3px,transparent 3px 12px),linear-gradient(160deg,#c98a4b,#94592a 55%,#6b3b17);
+  box-shadow:0 16px 34px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.35),inset 0 -4px 0 rgba(0,0,0,.25)}
+.felt{flex:1;border-radius:12px;padding:clamp(10px,2.2vmin,20px) clamp(8px,2vmin,20px);display:flex;flex-direction:column;justify-content:space-evenly;gap:14px;
+  background:radial-gradient(90% 90% at 50% 45%,#2f8f5b,#14522f);box-shadow:inset 0 6px 18px rgba(0,0,0,.5),inset 0 0 0 3px #4d280d}
+
+/* Number tiles: hinged at the bottom, they flip to a dark back when shut */
+.tiles{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:clamp(3px,.9vmin,10px);perspective:900px}
+.tile{height:var(--th);border:none;padding:0;background:none;position:relative;cursor:default;border-radius:9px}
+.tile .in{position:absolute;inset:0;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .45s cubic-bezier(.4,1.3,.5,1)}
+.tile .f,.tile .b{position:absolute;inset:0;border-radius:9px;display:grid;place-items:center;font-family:var(--f-display);font-size:clamp(24px,min(7.4vw,8vh),64px);line-height:1;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.tile .f{background:linear-gradient(170deg,#fff3dc,#f3d6a4 60%,#d9ac6a);color:#5e2408;box-shadow:0 5px 0 #96602b,0 9px 12px rgba(0,0,0,.4),inset 0 0 0 2px rgba(255,255,255,.45);
+  transition:box-shadow .15s ease,filter .15s ease}
+.tile .b{transform:rotateX(180deg);background:linear-gradient(170deg,#55290c,#371805);color:rgba(255,214,170,.35);box-shadow:inset 0 3px 8px rgba(0,0,0,.6)}
+.tile.shut .in{transform:rotateX(180deg)}
+.tile.can{cursor:pointer}
+.tile.off .f{filter:brightness(.6) saturate(.7)}
+.tile.sel .in{transform:translateY(-8%)}
+.tile.sel .f{background:linear-gradient(170deg,#fff0b8,var(--accent) 60%,var(--accent-2));box-shadow:0 0 0 3px #fff,0 8px 0 #96602b,0 14px 16px rgba(0,0,0,.45)}
+
+.diceBox{display:flex;flex-direction:column;align-items:center;gap:12px}
+.dice{display:flex;gap:clamp(12px,4vw,26px);justify-content:center}
+.die{width:var(--die);height:var(--die);border-radius:20%;padding:calc(var(--die) * .14);flex:none;
+  background:linear-gradient(145deg,#ffffff,#f6efe2 55%,#dccdb2);box-shadow:0 5px 0 #a98f68,0 10px 16px rgba(0,20,8,.45);
+  display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr)}
+.die i{width:72%;height:72%;margin:auto;border-radius:50%;background:#3b1a08;visibility:hidden}
+.die[data-f="1"] i:nth-child(5),
+.die[data-f="2"] i:nth-child(3),.die[data-f="2"] i:nth-child(7),
+.die[data-f="3"] i:nth-child(3),.die[data-f="3"] i:nth-child(5),.die[data-f="3"] i:nth-child(7),
+.die[data-f="4"] i:nth-child(1),.die[data-f="4"] i:nth-child(3),.die[data-f="4"] i:nth-child(7),.die[data-f="4"] i:nth-child(9),
+.die[data-f="5"] i:nth-child(1),.die[data-f="5"] i:nth-child(3),.die[data-f="5"] i:nth-child(5),.die[data-f="5"] i:nth-child(7),.die[data-f="5"] i:nth-child(9),
+.die[data-f="6"] i:nth-child(1),.die[data-f="6"] i:nth-child(3),.die[data-f="6"] i:nth-child(4),.die[data-f="6"] i:nth-child(6),.die[data-f="6"] i:nth-child(7),.die[data-f="6"] i:nth-child(9){visibility:visible}
+.die[data-f="1"] i:nth-child(5){background:#d22f3c;width:85%;height:85%}
+.die.blank{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 2px rgba(255,255,255,.3)}
+.die.rolling{animation:tumble .5s cubic-bezier(.2,.7,.3,1)}
+@keyframes tumble{0%{transform:translateY(-40%) rotate(-170deg) scale(.8)}60%{transform:translateY(4%) rotate(12deg) scale(1.05)}100%{transform:none}}
+.sumLine{font-family:var(--f-ui);font-weight:700;font-size:clamp(18px,2.8vmin,26px);letter-spacing:.03em;min-height:1.3em;text-align:center;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.45)}
+.sumLine b{color:var(--accent)}
+
+@media (orientation:landscape) and (min-width:700px){
+  .page{grid-template-columns:minmax(0,1fr) clamp(250px,30vw,340px);
+    grid-template-rows:auto auto auto auto minmax(0,1fr);
+    grid-template-areas:"board top" "board players" "board status" "board actions" "board ."}
+  .players{grid-template-columns:1fr}
+  .actions{flex-wrap:wrap}
+  .actions #btnRoll{order:-1;flex:1 0 100%;max-width:none}
+  .actions .btn{max-width:none}
+  :root{--th:clamp(76px,min(30vh,20vw),260px)}
+}
+@media (orientation:landscape) and (min-width:700px) and (max-height:520px){
+  .page{gap:6px}
+  .topbar .logo,.topbar .wide,.pcard .sub,.pcard .swatch{display:none}
+  .topbar{justify-content:space-between;flex-wrap:nowrap}
+  .players,.players.n1{grid-template-columns:1fr 1fr}
+  .pcard{padding:4px 10px}
+  .status{font-size:15px;letter-spacing:.02em}
+  .actions .btn,.btn{min-height:42px}
+}
+
+.seatRow{display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.seatRow .nameIn{flex:1 1 150px}
+.lobbyName{margin:4px 0 0;text-align:left}
+.lobbyName .nameIn{margin-top:6px}
+.seatRow .nm{font-family:var(--f-ui);font-weight:700;font-size:19px;min-width:76px}
+.thinking::after{content:"";animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.finalList{list-style:none;padding:0;margin:8px 0 0;font-family:var(--f-ui);font-size:20px;font-weight:600}
+.finalList li{display:flex;justify-content:space-between;padding:6px 4px;border-bottom:1px solid rgba(255,255,255,.15)}
+.finalList li.win{color:var(--accent)}
+/* Online */
+.sheet .hint{margin:6px 0 0;font-size:14px;color:var(--muted)}
+.sheet .err{margin:14px 0 0;padding:10px 12px;border-radius:12px;background:rgba(255,107,107,.18);color:#ffd0d0;font-weight:600}
+.seatRow .fixed{font-family:var(--f-ui);font-weight:600;font-size:17px;letter-spacing:.05em;text-transform:uppercase;color:var(--accent);padding-left:4px}
+.joinRow{display:flex;gap:10px}
+.joinRow input{flex:1;min-width:0;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:rgba(0,0,0,.25);color:#fff;
+  font-family:var(--f-display);font-size:22px;letter-spacing:.2em;text-transform:uppercase;padding:0 14px;-webkit-user-select:text;user-select:text}
+.joinRow input::placeholder{color:rgba(255,255,255,.35)}
+.sheet .code{font-family:var(--f-display);font-size:clamp(40px,12vmin,64px);letter-spacing:.14em;color:var(--accent);margin:4px 0 12px;
+  text-shadow:0 4px 0 rgba(0,0,0,.35);-webkit-user-select:text;user-select:text}
+.seatList{list-style:none;padding:0;margin:18px 0 0;text-align:left}
+.seatList li{display:flex;align-items:center;gap:10px;min-height:52px;padding:4px;border-bottom:1px solid rgba(255,255,255,.15);font-family:var(--f-ui);font-size:20px;font-weight:600}
+.seatList .dot{width:22px;height:22px;border-radius:50%;flex:none}
+.seatList .nm{flex:1}
+.seatList .st{color:var(--muted)}
+.seatList .st.ok{color:#a6f0a0}
+.seatList .btn{min-height:40px}
+.topbar .btn.room{color:#fff;font-family:var(--f-display);font-weight:400;letter-spacing:.08em}
+.topbar .btns{flex-wrap:nowrap}
+@media (max-width:520px){ .topbar .btn.room{padding:8px 10px} }
+.live{width:10px;height:10px;border-radius:50%;background:#5df07a;box-shadow:0 0 8px #5df07a}
+.live.off{background:#ff6b6b;box-shadow:0 0 8px #ff6b6b}
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom,0px));translate:-50% 0;z-index:50;max-width:calc(100% - 32px);
+  padding:12px 18px;border-radius:14px;background:rgba(44,18,6,.97);border:1.5px solid var(--line);font-family:var(--f-ui);font-weight:600;font-size:18px;text-align:center;
+  box-shadow:0 12px 30px rgba(0,0,0,.5)}
+@media (prefers-reduced-motion: reduce){ .tile .in,.tile .f{transition:none} .die.rolling{animation:none} }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <a class="btn" href="../../index.html" aria-label="Back to all games">&#8592;<span class="wide">&nbsp;Games</span></a>
+    <div class="logo">SHUT THE BOARD</div>
+    <div class="btns">
+      <button class="btn room" id="btnRoom" type="button" aria-label="Online game details" hidden></button>
+      <button class="btn" id="btnSound" type="button">♪</button>
+      <button class="btn" id="btnRules" type="button" aria-label="Rules">?<span class="wide">&nbsp;Rules</span></button>
+    </div>
+  </header>
+
+  <section class="players" id="players" aria-label="Players"></section>
+
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+
+  <section class="board" aria-label="Board">
+    <div class="felt">
+      <div class="tiles" id="tiles"></div>
+      <div class="diceBox">
+        <div class="dice" id="dice"></div>
+        <div class="sumLine" id="sumLine"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button class="btn" id="btnNew" type="button">New</button>
+    <button class="btn" id="btnOne" type="button" hidden>1 die</button>
+    <button class="btn primary" id="btnRoll" type="button">ROLL</button>
+  </div>
+</div>
+
+<div class="overlay" id="setup" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="setupTitle">
+    <h2 id="setupTitle">New game</h2>
+    <p class="sub">Roll the dice and shut the numbers that add up. Leave as little open as you can.</p>
+    <h4>Where is everyone?</h4>
+    <div class="seg" id="segMode"><button type="button" data-v="local">Same device</button><button type="button" data-v="online">Online</button></div>
+    <h4>Players</h4>
+    <div class="seg" id="segCount"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button></div>
+    <h4>Who's playing</h4>
+    <div id="seatRows"></div>
+    <p class="hint" id="setupHint"></p>
+    <div id="levelWrap">
+      <h4>Computer difficulty</h4>
+      <div class="seg" id="segLevel"><button type="button" data-v="easy">Easy</button><button type="button" data-v="medium">Medium</button><button type="button" data-v="hard">Hard</button></div>
+    </div>
+    <h4>Rounds</h4>
+    <div class="seg" id="segRounds"><button type="button" data-v="1">1</button><button type="button" data-v="3">3</button><button type="button" data-v="5">5</button></div>
+    <h4>Once 7, 8 and 9 are shut</h4>
+    <div class="seg" id="segDice"><button type="button" data-v="0">Two dice</button><button type="button" data-v="1">One or two</button></div>
+    <p class="err" id="setupErr" hidden></p>
+    <button class="btn primary big go" id="btnStart" type="button">START</button>
+    <h4>Join an online game</h4>
+    <form class="joinRow" id="joinForm">
+      <input id="joinCode" maxlength="5" placeholder="CODE" aria-label="Game code" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="go">
+      <button class="btn" type="submit">Join</button>
+    </form>
+  </div>
+</div>
+
+<div class="overlay" id="lobby" hidden>
+  <div class="sheet center" role="dialog" aria-labelledby="lobbyTitle">
+    <h2 id="lobbyTitle">Online game</h2>
+    <p class="sub" id="lobbySub"></p>
+    <div class="code" id="lobbyCode" aria-label="Game code"></div>
+    <button class="btn" id="btnShare" type="button">Share link</button>
+    <div class="lobbyName" id="lobbyName" hidden><h4>Your name</h4></div>
+    <ul class="seatList" id="lobbySeats"></ul>
+    <button class="btn primary big go" id="btnLobbyGo" type="button">START</button>
+    <button class="btn go" id="btnLobbyNow" type="button" style="width:100%" hidden>Start now · computer plays open seats</button>
+    <button class="btn go" id="btnLobbyLeave" type="button" style="width:100%">Cancel</button>
+  </div>
+</div>
+
+<div class="overlay" id="quitBox" hidden>
+  <div class="sheet center" role="dialog" aria-labelledby="quitTitle">
+    <h2 id="quitTitle">Quit game?</h2>
+    <p class="sub" id="quitSub"></p>
+    <button class="btn primary big go" id="btnQuitYes" type="button">QUIT</button>
+    <button class="btn go" id="btnQuitNo" type="button" style="width:100%">Keep playing</button>
+  </div>
+</div>
+
+<div class="overlay" id="rulesBox" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="rulesTitle">
+    <h2 id="rulesTitle">How to play</h2>
+    <ol class="rules">
+      <li>Every turn starts with the numbers <b>1 to 9</b> open. Roll the two dice and add them up.</li>
+      <li>Tap open numbers that add up to exactly that total, then tap <b>Shut</b>. For a 9 you could shut 9, or 4 and 5, or 1, 2 and 6.</li>
+      <li>Keep rolling and shutting. Numbers stay shut for the rest of your turn.</li>
+      <li>When no open numbers can make your roll, your turn ends. Your score is the <b>total of the numbers still open</b>, so low is good.</li>
+      <li>Shut all nine and you've <b>shut the board</b>: a perfect 0.</li>
+      <li>Everyone plays one turn each round. The lowest total after the last round wins.</li>
+      <li><b>One or two dice</b> (in setup): once 7, 8 and 9 are all shut, you may choose to roll just one die.</li>
+      <li><b>Online:</b> choose <b>Online</b> in setup. You're the host on your device; make the other seats online players or computer, then send the code or link. If someone doesn't turn up, you can start anyway and the computer takes their seat. If an online player drops out mid-game, the computer plays for them until they come back.</li>
+    </ol>
+    <button class="btn primary big go" id="closeRules" type="button">GOT IT</button>
+  </div>
+</div>
+
+<div class="overlay" id="overBox" hidden>
+  <div class="sheet center" role="dialog" aria-labelledby="overTitle">
+    <h2 id="overTitle">You win</h2>
+    <ul class="finalList" id="finalList"></ul>
+    <p class="sub" id="overWait" hidden>Waiting for the host to start another game…</p>
+    <button class="btn primary big go" id="btnAgain" type="button">PLAY AGAIN</button>
+    <button class="btn go" id="btnChange" type="button" style="width:100%">Change settings</button>
+    <a class="btn go" href="../../index.html" style="width:100%">Home</a>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="alert" hidden></div>
+
+<script src="../../assets/kit.js"></script>
+<script src="../../assets/online.js"></script>
+<script>
+(function(){
+'use strict';
+const {sleep, sound, callout, confetti, stopConfetti, seg} = Kit;
+const $ = id => document.getElementById(id);
+const store = Kit.store('shut');
+
+/* ---------- Engine ----------
+   Sets of numbers are bitmasks: bit 0 is the 1 tile, bit 8 is the 9 tile. */
+const ALL = 511, HIGH = 0b111000000;   // HIGH = 7, 8 and 9
+const sum = d => d.reduce((a, b) => a + b, 0);
+const nums = m => [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(n => m & 1 << n - 1);
+const total = m => sum(nums(m));
+const COMBOS = Array.from({length: 13}, () => []);   // COMBOS[t] = every set of numbers adding up to t
+for (let m = 1; m <= ALL; m++) if (total(m) <= 12) COMBOS[total(m)].push(m);
+const legal = (open, t) => COMBOS[t].filter(m => (m & open) === m);
+
+/* ---------- Computer ----------
+   Hard knows the exact expected final score from every position and always picks the lowest. Medium shuts the fewest,
+   highest numbers it can. Easy picks at random. */
+const ROLLS = [null, [], []];   // ROLLS[n] = [total, probability] with n dice
+for (let t = 1; t <= 6; t++) ROLLS[1].push([t, 1 / 6]);
+for (let t = 2; t <= 12; t++) ROLLS[2].push([t, (6 - Math.abs(7 - t)) / 36]);
+const tables = {};
+function table(oneDie){
+  if (tables[oneDie]) return tables[oneDie];
+  const V = [0], rollValue = [null, [0], [0]];
+  for (let open = 1; open <= ALL; open++){
+    for (const n of [1, 2]) rollValue[n][open] = ROLLS[n].reduce((a, [t, p]) => {
+      const ms = legal(open, t);
+      return a + p * (ms.length ? Math.min(...ms.map(m => V[open ^ m])) : total(open));
+    }, 0);
+    V[open] = oneDie && !(open & HIGH) ? Math.min(rollValue[1][open], rollValue[2][open]) : rollValue[2][open];
+  }
+  return tables[oneDie] = {V, rollValue};
+}
+function cpuDice(open, level){
+  if (level === 'hard'){ const r = table(true).rollValue; return r[1][open] < r[2][open] ? 1 : 2; }
+  return level === 'medium' ? (total(open) <= 6 ? 1 : 2) : 1 + Math.floor(Math.random() * 2);
+}
+function cpuPick(open, ms, level, oneDie){
+  if (level === 'easy') return ms[Math.floor(Math.random() * ms.length)];
+  if (level === 'hard'){ const V = table(oneDie).V; return ms.reduce((a, m) => V[open ^ m] < V[open ^ a] ? m : a); }
+  return ms.reduce((a, m) => { const d = nums(m).length - nums(a).length; return d < 0 || (d === 0 && m > a) ? m : a; });
+}
+
+/* ---------- State ----------
+   Seat kinds: 'local' (a person on this device), 'cpu', 'remote' (a person in an online room; cid is their client id).
+   Online, the host's browser owns S: it rolls the dice and checks every move. Guests send rolls and the numbers they
+   shut; the host sends back the new state. phase: 'roll' | 'pick' (choose numbers) | 'end' (turn over, score showing). */
+const cfg = Object.assign({count: 2, cpu: [false, true, true, true], level: 'medium', rounds: 3, oneDie: false}, store.get('cfg', {}));
+if (!cfg.mode) cfg.mode = 'local';                       // 'local' | 'online'
+if (!cfg.oseats) cfg.oseats = ['h', 'o', 'o', 'o'];      // online: seat 0 is the host, others o online / c computer
+if (!cfg.names) cfg.names = ['', '', '', ''];           // names typed for people on this device
+let S = null, gen = 0, busy = false, thinking = false, sel = 0, rolling = false;
+let net = null, pending = null, waiting = false, hostAway = false, shownOver = '';
+const gone = new Set();   // host: guests seen leaving (their claimed seat is free again)
+const SEAT_COLORS = ['#ffd23f', '#5fd0ff', '#ff7b84', '#a6e22e'];
+const isHost = () => !!net && net.role === 'host';
+const isGuest = () => !!net && net.role === 'guest';
+const kindOf = t => S.players[t].kind || (S.players[t].cpu ? 'cpu' : 'local');
+const present = cid => !!(net && cid && net.room.present && net.room.present.has(cid));
+const mine = t => isGuest() ? S.players[t].cid === Online.me : kindOf(t) === 'local';
+const myCount = () => S.players.filter((_, t) => mine(t)).length;
+const isMe = t => myCount() === 1 && mine(t);
+const nameOf = t => { const x = S.players[t]; return isMe(t) && !x.named ? 'You' : Kit.cleanName(x.name) || 'Player ' + (t + 1); };
+const noteText = () => (S.note || '').replace(/@(\d)/g, (_, k) => nameOf(+k));
+/* Can someone on this device act for the seat whose turn it is? */
+const canAct = () => !!S && !S.lobby && !S.over && mine(S.turn) && !busy && !waiting && !(isGuest() && hostAway);
+/* Does this device play the turn automatically (computer, or an online player who has dropped out)? */
+function isAuto(){
+  if (!S || S.lobby || S.over || isGuest()) return false;
+  const k = kindOf(S.turn);
+  return k === 'cpu' || (k === 'remote' && !present(S.players[S.turn].cid));
+}
+/* Saves locally, and online sends the new state to the guests. Nothing here is hidden, so they get all of it. */
+function save(fx){
+  if (!isGuest()) store.set('game', S);
+  if (isHost()) net.room.send({t: 'state', S, fx});
+}
+function freshSeats(){
+  const online = cfg.mode === 'online', n = online ? Math.max(2, cfg.count) : cfg.count;
+  const kinds = Array.from({length: n}, (_, t) => online ? (t === 0 ? 'local' : cfg.oseats[t] === 'c' ? 'cpu' : 'remote') : (cfg.cpu[t] ? 'cpu' : 'local'));
+  const cpus = kinds.filter(k => k === 'cpu').length, people = n - cpus;
+  let ci = 0, pi = 0;
+  const typed = t => kinds[t] !== 'local' ? '' : online ? Kit.myName() : Kit.cleanName(cfg.names[t]);
+  return kinds.map((kind, t) => {
+    const fallback = kind === 'cpu' ? (cpus === 1 ? 'Computer' : 'Computer ' + (++ci)) : online ? (t === 0 ? 'Host' : 'Player ' + (t + 1)) : (people === 1 ? 'You' : 'Player ' + (++pi));
+    return {kind, cpu: kind === 'cpu', cid: null, name: typed(t) || fallback, named: !!typed(t)};
+  });
+}
+const freshBoard = () => ({open: ALL, dice: [0, 0], phase: 'roll'});
+const freshGame = seats => Object.assign({
+  players: seats.map(x => ({kind: x.kind || (x.cpu ? 'cpu' : 'local'), cpu: !!x.cpu, cid: x.cid || null, name: x.name, named: !!x.named, scores: []})),
+  level: cfg.level, rounds: cfg.rounds, oneDie: !!cfg.oneDie, turn: 0, round: 1, note: '', over: false, seq: 0}, freshBoard());
+const totalOf = t => sum(S.players[t].scores);
+/* May the player roll a single die now? */
+const mayOne = () => S.oneDie && S.phase === 'roll' && !(S.open & HIGH);
+function newGame(seats, lobby){
+  gen++; stopConfetti(); busy = false; thinking = false; sel = 0; pending = null; waiting = false;
+  S = Object.assign(freshGame(seats || freshSeats()), {started: true,
+    gid: Math.random().toString(36).slice(2, 8), lobby: !!lobby, online: net ? {code: net.room.code} : null});
+  $('overBox').hidden = true;
+  save('new'); render(); beginTurn();
+}
+function beginTurn(){
+  if (!S || S.over || S.lobby || isGuest()) return;
+  if (S.phase === 'end') endSoon();
+  else if (isAuto() && !thinking) cpuTurn();
+}
+async function roll(n){
+  if (S.phase !== 'roll' || busy) return;
+  S.dice = Array.from({length: n}, () => 1 + Math.floor(Math.random() * 6));
+  S.phase = legal(S.open, sum(S.dice)).length ? 'pick' : 'end';
+  S.note = ''; S.seq++;
+  save('roll');
+  const g = gen;
+  await tumble();
+  if (g !== gen) return;
+  beginTurn();
+}
+/* The dice tumble, then show what they mean (run on every device). */
+async function tumble(){
+  const g = gen;
+  busy = true; sel = 0; rolling = true;
+  sound.dice(); render();
+  rolling = false;
+  await sleep(480);
+  if (g !== gen) return;
+  busy = false;
+  if (S.phase === 'end'){ callout('STUCK!'); sound.bad(); }
+  else if (mine(S.turn)){ const ms = legal(S.open, sum(S.dice)); if (ms.length === 1) sel = ms[0]; }   // only one way: pick it for them
+  render();
+}
+function shut(mask){
+  S.open ^= mask; S.seq++; sel = 0;
+  S.phase = S.open ? 'roll' : 'end';
+  S.note = `@${S.turn} shut ${nums(mask).join(' + ')}`;
+  save('shut'); shutFx(); render(); beginTurn();
+}
+function shutFx(){
+  if (S.open){ sound.place(); return; }
+  callout('BOARD SHUT!'); sound.win(); confetti(['#ffc24d', '#fff3dc', '#2f8f5b', '#c98a4b']);
+}
+/* Leave the finished board up for a moment, then score it and move on. A stale timer does nothing. */
+function endSoon(){
+  const g = gen, seq = S.seq;
+  setTimeout(() => { if (g === gen && S.seq === seq && S.phase === 'end' && !isGuest()) endTurn(); }, 2600);
+}
+function endTurn(){
+  const t = S.turn, left = total(S.open);
+  S.players[t].scores.push(left);
+  S.note = left ? `@${t} left ${left}` : `@${t} shut the board`;
+  S.seq++;
+  if (t === S.players.length - 1 && S.round >= S.rounds){ finish(); return; }
+  S.turn = (t + 1) % S.players.length;
+  if (S.turn === 0) S.round++;
+  Object.assign(S, freshBoard());
+  save('next'); render(); beginTurn();
+}
+function finish(){
+  S.over = true;
+  save('over'); render();
+  const g = gen, gid = S.gid;
+  setTimeout(() => { if (g === gen && S.gid === gid && S.over) showOver(); }, 700);
+}
+function showOver(){
+  if (shownOver === S.gid) return;
+  shownOver = S.gid;
+  const tots = S.players.map((_, t) => totalOf(t)), low = Math.min(...tots);
+  const wins = tots.map((_, t) => t).filter(t => tots[t] === low), one = tots.length === 1;
+  $('overTitle').textContent = one ? (low ? `${low} left open` : 'Perfect game!') : wins.length > 1 ? 'A tie!' : isMe(wins[0]) ? 'You win' : nameOf(wins[0]) + ' wins';
+  let best = null;
+  if (one){
+    const k = 'best' + S.rounds + (S.oneDie ? 'one' : '');   // best scores only compare like with like
+    best = Math.min(low, store.get(k, Infinity)); store.set(k, best);
+  }
+  const order = tots.map((v, t) => ({t, v})).sort((a, b) => a.v - b.v);
+  $('finalList').innerHTML = order.map(x => `<li class="${x.v === low && !one ? 'win' : ''}"><span>${nameOf(x.t)}</span><span>${x.v}</span></li>`).join('') +
+    (one ? `<li><span>Best so far</span><span>${best}</span></li>` : '');
+  $('overWait').hidden = !isGuest();
+  $('btnAgain').hidden = $('btnChange').hidden = isGuest();
+  $('overBox').hidden = false;
+  if (one || myCount() === 0 || wins.some(mine)){ sound.win(); confetti(['#ffc24d', '#fff3dc', '#2f8f5b', '#c98a4b']); } else sound.bad();
+}
+/* One step of the computer's turn (a roll, or shutting some numbers); beginTurn() starts the next one. It re-checks
+   after every pause, because an online player who dropped out may come back. */
+async function cpuTurn(){
+  const g = gen, seq = S.seq;
+  if (busy || !isAuto()) return;
+  const ok = () => g === gen && S.seq === seq && isAuto();
+  const stop = () => { if (g === gen){ thinking = false; sel = 0; render(); beginTurn(); } };
+  thinking = true; render();
+  if (S.phase === 'roll'){
+    await sleep(kindOf(S.turn) === 'remote' && S.open === ALL ? 2500 : 800);
+    if (!ok()) return stop();
+    thinking = false;
+    roll(mayOne() ? cpuDice(S.open, S.level) : 2);
+    return;
+  }
+  await sleep(650);
+  if (!ok()) return stop();
+  sel = cpuPick(S.open, legal(S.open, sum(S.dice)), S.level, S.oneDie);
+  render();
+  await sleep(750);
+  if (!ok()) return stop();
+  thinking = false;
+  shut(sel);
+}
+
+/* ---------- Drawing ---------- */
+$('tiles').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" class="tile" data-n="${n}"><span class="in"><span class="f">${n}</span><span class="b">${n}</span></span></button>`).join('');
+const tileEls = [...$('tiles').children];
+function renderTiles(){
+  const picking = S.phase === 'pick' && !busy && !S.over && !S.lobby, act = picking && canAct();
+  const ms = picking ? legal(S.open, sum(S.dice)) : [];
+  const fits = ms.filter(m => (m & sel) === sel).reduce((a, m) => a | m, 0);   // numbers that still work with the ones picked
+  tileEls.forEach((el, i) => {
+    const bit = 1 << i, isShut = !(S.open & bit), on = !!(sel & bit), can = !!(fits & bit);
+    el.className = 'tile' + (isShut ? ' shut' : '') + (on ? ' sel' : '') + (act && can ? ' can' : '') + (picking && !isShut && !can ? ' off' : '');
+    el.disabled = !act || isShut;
+    el.setAttribute('aria-pressed', String(on));
+    el.setAttribute('aria-label', `${i + 1}${isShut ? ', shut' : on ? ', picked' : ''}`);
+  });
+}
+function renderDice(){
+  $('dice').innerHTML = S.dice.map(f => `<div class="die${f ? '' : ' blank'}${rolling ? ' rolling' : ''}" data-f="${f}" role="img" aria-label="${f ? 'Die showing ' + f : 'Die not rolled'}">${'<i></i>'.repeat(9)}</div>`).join('');
+  const t = sum(S.dice), left = total(S.open);
+  let o = '';
+  if (busy || S.lobby) o = '';
+  else if (S.phase === 'pick') o = !sel ? `Make <b>${t}</b>` : total(sel) === t ? `<b>${nums(sel).length > 1 ? nums(sel).join(' + ') + ' = ' + t : 'Shut the ' + t}</b>` : `${nums(sel).join(' + ')} · <b>${t - total(sel)}</b> more to make ${t}`;
+  else if (S.phase === 'end') o = left ? `No way to make ${t} · <b>${left}</b> left open` : '<b>All nine shut!</b>';
+  else o = `${left} still open`;
+  $('sumLine').innerHTML = o;
+}
+function renderPlayers(){
+  const el = $('players');
+  el.className = 'players n' + S.players.length;
+  el.innerHTML = S.players.map((p, t) => `<div class="pcard${t === S.turn && !S.over ? ' on' : ''}"><span class="swatch" style="background:${SEAT_COLORS[t]}"></span>` +
+    `<div class="who"><div class="nm">${nameOf(t)}</div><div class="sub">${p.scores.length ? p.scores.join(' + ') : seatSub(t)}</div></div>` +
+    `<div class="num" aria-label="Total ${totalOf(t)}">${totalOf(t)}</div></div>`).join('');
+}
+function seatSub(t){
+  const k = kindOf(t), x = S.players[t];
+  if (k === 'cpu') return 'Computer';
+  if (net && k === 'remote') return x.cid && !present(x.cid) && !(isGuest() && x.cid === Online.me) ? 'Away' : 'Online';
+  return 'No score yet';
+}
+function statusHtml(){
+  const t = S.turn, who = nameOf(t), lead = isMe(t) ? 'Your turn' : who + "'s turn";
+  const rd = S.rounds > 1 ? ` · round ${S.round} of ${S.rounds}` : '', note = noteText();
+  if (S.lobby) return 'Waiting for players to join';
+  if (isGuest() && hostAway) return '<b>The host disconnected</b> · waiting for them to come back';
+  if (S.over) return '<b>Game over</b>';
+  if (S.phase === 'end' && !busy) return `<b>${who}</b> ${isMe(t) && who === 'You' ? 'score' : 'scores'} ${total(S.open)}`;
+  if (!mine(t)){
+    const away = isAuto() && kindOf(t) === 'remote';
+    return `<span class="thinking">${note && !busy ? note + ' · ' : ''}${lead}${away ? ' · away, the computer is playing' : rd}</span>`;
+  }
+  if (busy || waiting) return `<b>${lead}</b>${rd}`;
+  if (S.phase === 'pick') return `<b>${lead}</b> · tap numbers that add up to ${sum(S.dice)}`;
+  // a fresh board says how the last player did
+  return `<b>${lead}</b>${rd}${S.open === ALL && note ? ' · ' + note : ''}`;
+}
+function render(){
+  $('status').innerHTML = statusHtml();
+  const r = $('btnRoll'), one = $('btnOne'), act = canAct(), ready = S.phase === 'pick' && !busy && sel && total(sel) === sum(S.dice);
+  if (S.phase === 'pick' && !busy){ r.textContent = 'SHUT'; r.disabled = !(act && ready); }
+  else { r.textContent = mayOne() ? 'ROLL 2 DICE' : 'ROLL'; r.disabled = !(act && S.phase === 'roll'); }
+  one.hidden = !mayOne(); one.disabled = !act;
+  $('btnNew').textContent = net ? 'Quit' : 'New';
+  $('btnRoom').hidden = !net;
+  if (net) $('btnRoom').innerHTML = `<span class="live${isGuest() && hostAway ? ' off' : ''}"></span><span class="wide">${net.room.code}</span>`;
+  renderPlayers(); renderTiles(); renderDice();
+}
+
+/* ---------- Input ---------- */
+/* A guest sends what it wants to do and waits for the host's new state; if none comes, it asks for the state again. */
+function send(t, extra){
+  waiting = true; render();
+  const seq = S.seq;
+  net.room.send(Object.assign({t, seq}, extra));
+  setTimeout(() => { if (waiting && S.seq === seq){ waiting = false; if (net) net.room.send({t: 'hello', name: Kit.myName()}); render(); } }, 4000);
+}
+$('tiles').addEventListener('click', e => {
+  const b = e.target.closest('.tile');
+  if (!b || !canAct() || S.phase !== 'pick') return;
+  const bit = 1 << +b.dataset.n - 1, ms = legal(S.open, sum(S.dice));
+  if (sel & bit) sel ^= bit;
+  else if (ms.some(m => (m & (sel | bit)) === (sel | bit))) sel |= bit;
+  else if (ms.some(m => m & bit)) sel = bit;   // doesn't go with the others picked: start again from this one
+  else { callout("CAN'T USE " + b.dataset.n); }
+  sound.click(); render();
+});
+function rollNow(n){
+  if (!canAct() || S.phase !== 'roll') return;
+  if (isGuest()) send('roll', {n}); else roll(n);
+}
+$('btnOne').addEventListener('click', () => { if (mayOne()) rollNow(1); });
+$('btnRoll').addEventListener('click', () => {
+  if (S.phase !== 'pick'){ rollNow(2); return; }
+  if (!canAct() || total(sel) !== sum(S.dice)) return;
+  if (isGuest()) send('shut', {mask: sel}); else shut(sel);
+});
+$('btnNew').addEventListener('click', () => {
+  if (net){ openQuit(); return; }
+  syncSetup(); $('setupErr').hidden = true; $('setup').hidden = false;
+});
+$('btnStart').addEventListener('click', async () => {
+  store.set('cfg', cfg);
+  const seats = freshSeats(), btn = $('btnStart');
+  if (net) closeRoom();
+  if (!seats.some(x => x.kind === 'remote')){ $('setup').hidden = true; newGame(seats); return; }
+  btn.disabled = true; btn.textContent = 'CONNECTING…'; $('setupErr').hidden = true;
+  try{ await hostRoom(); }
+  catch(e){ net = null; $('setupErr').textContent = e.message; $('setupErr').hidden = false; btn.disabled = false; syncHint(); return; }
+  btn.disabled = false; syncHint();
+  $('setup').hidden = true;
+  newGame(seats, true);
+  showLobby();
+});
+$('btnRules').addEventListener('click', () => $('rulesBox').hidden = false);
+$('closeRules').addEventListener('click', () => $('rulesBox').hidden = true);
+$('btnAgain').addEventListener('click', () => newGame(S.players));
+$('btnChange').addEventListener('click', () => { $('overBox').hidden = true; stopConfetti(); syncSetup(); $('setup').hidden = false; });
+['setup', 'rulesBox'].forEach(id => $(id).addEventListener('click', e => { if (e.target.id === id && S && S.started) $(id).hidden = true; }));
+Kit.sheetClose($('setup'), () => !!(S && S.started));
+$('lobby').addEventListener('click', e => { if (e.target.id === 'lobby' && S && !S.lobby) $('lobby').hidden = true; });
+Kit.soundButton($('btnSound'));
+
+function seatRows(){
+  const box = $('seatRows'), online = cfg.mode === 'online';
+  // online needs somebody to play against
+  $('segCount').querySelector('[data-v="1"]').hidden = online;
+  if (online && cfg.count === 1){ cfg.count = 2; syncers[1](); }
+  box.innerHTML = '';
+  for (let t = 0; t < cfg.count; t++){
+    const row = document.createElement('div');
+    row.className = 'seatRow';
+    const lab = `<span class="nm">Seat ${t + 1}</span>`;
+    if (online && t === 0){
+      row.innerHTML = lab + '<span class="fixed">You · this device</span>';
+      row.appendChild(Kit.nameField(Kit.myName(), 'Your name', v => Kit.setMyName(v)));
+      box.appendChild(row); continue;
+    }
+    if (online){
+      row.innerHTML = lab + '<div class="seg"><button type="button" data-v="o">Online player</button><button type="button" data-v="c">Computer</button></div>';
+      seg(row.querySelector('.seg'), () => cfg.oseats[t], v => { cfg.oseats[t] = v; syncLevel(); syncHint(); });
+    } else {
+      row.innerHTML = lab + '<div class="seg"><button type="button" data-v="h">Person</button><button type="button" data-v="c">Computer</button></div>';
+      seg(row.querySelector('.seg'), () => cfg.cpu[t] ? 'c' : 'h', v => { cfg.cpu[t] = v === 'c'; seatRows(); });
+      if (!cfg.cpu[t]) row.appendChild(Kit.nameField(cfg.names[t], 'Name (optional)', v => { cfg.names[t] = v; }));
+    }
+    box.appendChild(row);
+  }
+  syncLevel(); syncHint();
+}
+const syncLevel = () => {
+  const kinds = cfg.mode === 'online' ? cfg.oseats.slice(1, cfg.count) : cfg.cpu.slice(0, cfg.count).map(c => c ? 'c' : 'h');
+  // online seats fall back to the computer if their player drops out, so the level matters for them too
+  $('levelWrap').hidden = !kinds.some(k => k === 'c' || k === 'o');
+};
+function syncHint(){
+  const online = cfg.mode === 'online', others = cfg.oseats.slice(1, cfg.count).filter(k => k === 'o').length;
+  $('setupHint').textContent = online
+    ? (others ? `You'll get a code and a link to send to ${others === 1 ? 'the other player' : `the other ${others} players`}.` : 'Make at least one seat an online player.')
+    : 'Everyone takes turns on this device.';
+  $('btnStart').textContent = online && others ? 'CREATE ONLINE GAME' : 'START';
+}
+const syncers = [
+  seg($('segMode'), () => cfg.mode, v => { cfg.mode = v; seatRows(); }),
+  seg($('segCount'), () => cfg.count, v => { cfg.count = +v; if (cfg.count === 1) cfg.cpu[0] = false; seatRows(); }),
+  seg($('segLevel'), () => cfg.level, v => cfg.level = v),
+  seg($('segRounds'), () => cfg.rounds, v => cfg.rounds = +v),
+  seg($('segDice'), () => cfg.oneDie ? 1 : 0, v => cfg.oneDie = v === '1')
+];
+function syncSetup(){ syncers.forEach(f => f()); seatRows(); }
+
+/* ---------- Online ---------- */
+function toast(text){
+  const el = $('toast'); el.textContent = text; el.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 4500);
+}
+async function hostRoom(code){
+  const room = await Online.host({game: 'shut', code, on: {
+    msg: onHostMsg,
+    join: cid => { gone.delete(cid); renderLobby(); render(); },
+    leave: cid => {
+      gone.add(cid); renderLobby(); render();
+      if (S && !S.lobby && !S.over && S.players[S.turn].cid === cid && !busy) beginTurn();
+    }
+  }});
+  net = {room, role: 'host'};
+}
+function closeRoom(){
+  if (!net) return;
+  if (isHost()) net.room.send({t: 'closed'});
+  if (net.room.close) net.room.close();
+  net = null;
+}
+/* A guest's name for its seat; blank goes back to "Player N". Returns whether anything changed. */
+function setName(t, raw){
+  const x = S.players[t], v = Kit.cleanName(raw), name = v || 'Player ' + (t + 1);
+  if (x.name === name && !!x.named === !!v) return false;
+  x.name = name; x.named = !!v;
+  return true;
+}
+function onHostMsg(m, from){
+  if (!S) return;
+  const seatOf = () => S.players.findIndex(x => x.cid === from);
+  if (m.t === 'hello'){
+    gone.delete(from);
+    let changed = false;
+    if (S.lobby && seatOf() < 0){
+      const seat = S.players.find((x, t) => kindOf(t) === 'remote' && (!x.cid || gone.has(x.cid)));
+      if (seat){ seat.cid = from; changed = true; }
+    }
+    if (seatOf() >= 0 && Kit.cleanName(m.name) && setName(seatOf(), m.name)) changed = true;
+    if (changed){ save(); renderLobby(); render(); }
+    else net.room.send({t: 'state', S, to: from});
+  } else if (m.t === 'claim' && S.lobby){
+    const x = S.players[m.seat];
+    if (x && kindOf(m.seat) === 'remote' && (!x.cid || gone.has(x.cid))){
+      S.players.forEach(y => { if (y.cid === from) y.cid = null; });
+      x.cid = from;
+      if (Kit.cleanName(m.name)) setName(m.seat, m.name);
+      save(); renderLobby(); render();
+    }
+  } else if (m.t === 'name'){
+    const t = seatOf();
+    if (t >= 0 && setName(t, m.name)){ save(); renderLobby(); render(); }
+  } else if (m.t === 'roll' || m.t === 'shut'){
+    if (S.lobby || S.over || busy || kindOf(S.turn) !== 'remote' || S.players[S.turn].cid !== from || m.seq !== S.seq) return;
+    if (m.t === 'roll' && S.phase === 'roll') roll(m.n === 1 && mayOne() ? 1 : 2);
+    else if (m.t === 'shut' && S.phase === 'pick' && legal(S.open, sum(S.dice)).includes(m.mask)) shut(m.mask);
+  } else if (m.t === 'quit'){
+    /* A guest quit: in the waiting room their seat opens up again; in a game the computer takes it over. */
+    const t = seatOf();
+    if (t < 0) return;
+    const x = S.players[t];
+    x.cid = null;
+    if (!S.lobby){ x.kind = 'cpu'; x.cpu = true; toast(`${Kit.cleanName(x.name)} left · the computer is playing for them`); }
+    save(); render(); renderLobby();
+    if (!S.lobby && !S.over && S.turn === t && !busy) beginTurn();
+  }
+}
+async function joinRoom(code){
+  gen++; stopConfetti(); busy = false; pending = null; hostAway = false; waiting = false;
+  ['setup', 'overBox', 'lobby'].forEach(id => { $(id).hidden = true; });
+  $('status').innerHTML = `Connecting to game <b>${code}</b>…`;
+  let room;
+  try{
+    room = await Online.join({game: 'shut', code, on: {
+      msg: onGuestMsg,
+      hostGone: () => { hostAway = true; render(); },
+      hostBack: () => { hostAway = false; room.send({t: 'hello', name: Kit.myName()}); render(); },
+      join: () => { render(); renderLobby(); },
+      leave: () => { render(); renderLobby(); }
+    }});
+  }catch(e){ leaveRoom(e.message); return; }
+  net = {room, role: 'guest', joining: true};
+  store.set('guest', {code: room.code});
+  room.send({t: 'hello', name: Kit.myName()});
+  const g = gen;
+  setTimeout(() => { if (g === gen && isGuest() && net.joining) leaveRoom(`No game found with code ${code}.`); }, 7000);
+}
+function onGuestMsg(m){
+  if (m.t === 'state'){ if (busy) pending = m; else applyState(m.S, m.fx); }
+  else if (m.t === 'closed') leaveRoom('The host ended the online game.');
+}
+function applyState(ns, fx){
+  const first = net.joining;
+  net.joining = false;
+  const same = S && S.gid === ns.gid && S.seq === ns.seq;   // only names or seats changed: keep the numbers being picked
+  S = ns; pending = null; waiting = false;
+  if (!same) sel = 0;
+  if (fx === 'roll') tumble().then(() => { if (!busy && pending){ const p = pending; pending = null; applyState(p.S, p.fx); } });
+  else if (fx === 'shut') shutFx();
+  if (S.lobby) showLobby(); else $('lobby').hidden = true;
+  if (!S.over) $('overBox').hidden = true;
+  if (fx === 'new') stopConfetti();
+  if (fx !== 'roll') render();
+  renderLobby();
+  if (S.over) setTimeout(() => { if (S && S.over && isGuest()) showOver(); }, fx ? 700 : 0);
+  if (first) toast(S.players.some(x => x.cid === Online.me) ? 'Joined the game' : 'Watching this game');
+}
+function leaveRoom(msg){
+  closeRoom();
+  hostAway = false; waiting = false;
+  store.set('guest', null);
+  Online.clearUrl();
+  gen++; busy = false; pending = null;
+  ['lobby', 'overBox'].forEach(id => { $(id).hidden = true; });
+  stopConfetti();
+  offlineBoot();
+  if (msg) toast(msg);
+}
+/* Host stops the online game: online seats become computer players and play carries on here. */
+function endOnline(){
+  closeRoom();
+  S.online = null;
+  S.players.forEach(x => { if (x.kind === 'remote'){ x.kind = 'cpu'; x.cpu = true; x.cid = null; } });
+  $('lobby').hidden = true;
+  if (S.lobby){ S.lobby = false; store.set('game', null); offlineBoot(); return; }
+  save(); render(); beginTurn();
+}
+function showLobby(){ $('lobby').hidden = false; renderLobby(); }
+const lobbyName = Kit.nameField(Kit.myName(), 'Your name', v => {
+  Kit.setMyName(v);
+  if (!net || !S) return;
+  clearTimeout(lobbyName.t);
+  lobbyName.t = setTimeout(() => {
+    if (isGuest()) net.room.send({t: 'name', name: v});
+    else { const t = S.players.findIndex((_, i) => kindOf(i) === 'local'); if (t >= 0){ const x = S.players[t]; x.name = v || 'Host'; x.named = !!v; save(); renderLobby(); render(); } }
+  }, 300);
+});
+$('lobbyName').appendChild(lobbyName);
+function renderLobby(){
+  if (!net || $('lobby').hidden || !S) return;
+  const lobby = !!S.lobby, host = isHost();
+  $('lobbyCode').textContent = net.room.code || '';
+  // while waiting, anyone with a seat can set the name the others see
+  const seated = host || S.players.some(x => x.cid === Online.me);
+  $('lobbyName').hidden = !(lobby && seated);
+  if (document.activeElement !== lobbyName) lobbyName.value = Kit.myName();
+  $('lobbySub').textContent = lobby ? (host ? 'Send this code or link to the other players.' : 'Waiting for the host to start.') : 'Game in progress.';
+  $('lobbySeats').innerHTML = S.players.map((x, t) => {
+    const k = kindOf(t);
+    let st;
+    if (k === 'cpu') st = 'Computer';
+    else if (k === 'local') st = host ? 'This device' : 'Host';
+    else if (isGuest() && x.cid === Online.me) st = 'You';
+    else if (!x.cid) st = 'Waiting…';
+    else st = present(x.cid) ? 'Joined' : 'Away';
+    const open = lobby && isGuest() && k === 'remote' && (!x.cid || !present(x.cid)) && x.cid !== Online.me;
+    return `<li><span class="dot" style="background:${SEAT_COLORS[t]}"></span><span class="nm">${Kit.cleanName(x.name)}</span>` +
+      (open ? `<button class="btn" type="button" data-seat="${t}">Take seat</button>` : `<span class="st ${st === 'Joined' || st === 'You' ? 'ok' : ''}">${st}</span>`) + '</li>';
+  }).join('');
+  const go = $('btnLobbyGo'), now = $('btnLobbyNow'), leave = $('btnLobbyLeave');
+  if (lobby){
+    const ready = S.players.every((x, t) => kindOf(t) !== 'remote' || present(x.cid));
+    go.hidden = !host; go.disabled = !ready; go.textContent = ready ? 'START' : 'WAITING FOR PLAYERS';
+    now.hidden = !host || ready;
+    leave.textContent = host ? 'Cancel' : 'Leave';
+  } else {
+    go.hidden = false; go.disabled = false; go.textContent = 'BACK TO GAME';
+    now.hidden = true;
+    leave.textContent = host ? 'End online game' : 'Leave game';
+  }
+}
+function startFromLobby(){
+  $('lobby').hidden = true;
+  S.lobby = false;
+  save('start'); render(); beginTurn();
+}
+$('btnLobbyGo').addEventListener('click', () => {
+  if (!S.lobby){ $('lobby').hidden = true; return; }
+  if (isHost()) startFromLobby();
+});
+/* Someone never turned up: the computer takes any online seat with nobody in it. */
+$('btnLobbyNow').addEventListener('click', () => {
+  if (!isHost() || !S.lobby) return;
+  S.players.forEach((x, t) => { if (kindOf(t) === 'remote' && !present(x.cid)){ x.kind = 'cpu'; x.cpu = true; x.cid = null; } });
+  if (!S.players.some((x, t) => kindOf(t) === 'remote')){ closeRoom(); S.online = null; }
+  startFromLobby();
+});
+$('btnLobbyLeave').addEventListener('click', () => {
+  if (isGuest()) leaveRoom();
+  else if (S.lobby){ closeRoom(); $('lobby').hidden = true; store.set('game', null); offlineBoot(); }
+  else endOnline();
+});
+$('lobbySeats').addEventListener('click', e => {
+  const b = e.target.closest('button[data-seat]');
+  if (b && isGuest()) net.room.send({t: 'claim', seat: +b.dataset.seat, name: Kit.myName()});
+});
+$('btnShare').addEventListener('click', async () => {
+  const r = await Online.share(net.room.link, 'Join my Shut the Board game');
+  if (r === 'copied') toast('Link copied');
+  else if (r === 'failed') toast('Code: ' + net.room.code);
+});
+$('btnRoom').addEventListener('click', showLobby);
+$('joinForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const code = Online.cleanCode($('joinCode').value);
+  if (code.length !== 5){ $('setupErr').textContent = 'Codes are 5 letters and numbers.'; $('setupErr').hidden = false; return; }
+  if (net) closeRoom();
+  joinRoom(code);
+});
+/* Quit an online game. A guest leaves (the computer takes their seat); the host ends it for everyone. */
+function openQuit(){
+  $('quitSub').textContent = isGuest() ? "You'll leave the game and the computer will take your turns." : 'This ends the game for everyone.';
+  $('quitBox').hidden = false;
+}
+function quitOnline(){
+  if (!net) return;
+  if (isGuest()) net.room.send({t: 'quit'});
+  else { net.room.send({t: 'closed'}); store.set('game', null); }
+  store.set('guest', null);
+  $('btnQuitYes').disabled = true;
+  setTimeout(() => { if (net && net.room.close) net.room.close(); net = null; location.href = '../../index.html'; }, 400);   // let the message go out first
+}
+$('btnQuitYes').addEventListener('click', quitOnline);
+$('btnQuitNo').addEventListener('click', () => { $('quitBox').hidden = true; });
+$('quitBox').addEventListener('click', e => { if (e.target.id === 'quitBox') $('quitBox').hidden = true; });
+
+/* ---------- Boot ---------- */
+function offlineBoot(){
+  const saved = store.get('game', null);
+  thinking = false; sel = 0;
+  if (saved && saved.players && !saved.over && !saved.online){
+    S = saved; S.started = true; S.lobby = false;
+    render(); beginTurn();
+  } else {
+    const seats = freshSeats().map(x => x.kind === 'remote' ? Object.assign(x, {kind: 'cpu', cpu: true}) : x);
+    S = Object.assign(freshGame(seats), {gid: 'sample'});
+    render();
+    syncSetup(); $('setup').hidden = false;
+  }
+}
+async function rehost(){
+  try{ await hostRoom(S.online.code); }
+  catch(e){ toast('Could not reconnect the online game. The computer will play for the online players.'); }
+  save(); render();
+  if (S.lobby) showLobby(); else beginTurn();
+}
+(function boot(){
+  const urlCode = Online.codeFromUrl(), guest = store.get('guest', null), saved = store.get('game', null);
+  const hosting = saved && saved.players && saved.online && !saved.over ? saved : null;
+  if (hosting && (!urlCode || urlCode === hosting.online.code)){
+    Online.clearUrl();
+    S = hosting; S.started = true;
+    render(); rehost();
+  } else if (urlCode || (guest && guest.code)){
+    offlineBoot(); $('setup').hidden = true;
+    joinRoom(urlCode || guest.code);
+  } else offlineBoot();
+})();
+})();
+</script>
+</body>
+</html>

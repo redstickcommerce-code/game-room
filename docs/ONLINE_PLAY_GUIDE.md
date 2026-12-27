@@ -1,6 +1,6 @@
 # Adding online play to a game
 
-How to add online play to the games that don't have it yet. Snakes & Ladders, Hot Dice, Slide & Bump, Yacht and Last Card already have it. **`games/slide/index.html` is the reference implementation**: copy its structure, not just its ideas. Everything below matches that file as of commit `8396f89`.
+How to add online play to the games that don't have it yet. Snakes & Ladders, Hot Dice, Slide & Bump, Yacht, Last Card and Shut the Board already have it. **`games/slide/index.html` is the reference implementation**: copy its structure, not just its ideas. Everything below matches that file as of commit `8396f89`.
 
 ## Which games are left, easiest first
 
