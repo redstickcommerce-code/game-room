@@ -44,11 +44,10 @@
 .tile .f,.tile .b{position:absolute;inset:0;border-radius:9px;display:grid;place-items:center;font-family:var(--f-display);font-size:clamp(24px,min(7.4vw,8vh),64px);line-height:1;
   backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .tile .f{background:linear-gradient(170deg,#fff3dc,#f3d6a4 60%,#d9ac6a);color:#5e2408;box-shadow:0 5px 0 #96602b,0 9px 12px rgba(0,0,0,.4),inset 0 0 0 2px rgba(255,255,255,.45);
-  transition:box-shadow .15s ease,filter .15s ease}
+  transition:box-shadow .15s ease}
 .tile .b{transform:rotateX(180deg);background:linear-gradient(170deg,#55290c,#371805);color:rgba(255,214,170,.35);box-shadow:inset 0 3px 8px rgba(0,0,0,.6)}
 .tile.shut .in{transform:rotateX(180deg)}
 .tile.can{cursor:pointer}
-.tile.off .f{filter:brightness(.6) saturate(.7)}
 .tile.sel .in{transform:translateY(-8%)}
 .tile.sel .f{background:linear-gradient(170deg,#fff0b8,var(--accent) 60%,var(--accent-2));box-shadow:0 0 0 3px #fff,0 8px 0 #96602b,0 14px 16px rgba(0,0,0,.45)}
 
@@ -377,7 +376,6 @@ async function tumble(){
   if (g !== gen) return;
   busy = false;
   if (S.phase === 'end'){ callout('STUCK!'); sound.bad(); }
-  else if (mine(S.turn)){ const ms = legal(S.open, sum(S.dice)); if (ms.length === 1) sel = ms[0]; }   // only one way: pick it for them
   render();
 }
 function shut(mask){
@@ -460,12 +458,10 @@ async function cpuTurn(){
 $('tiles').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" class="tile" data-n="${n}"><span class="in"><span class="f">${n}</span><span class="b">${n}</span></span></button>`).join('');
 const tileEls = [...$('tiles').children];
 function renderTiles(){
-  const picking = S.phase === 'pick' && !busy && !S.over && !S.lobby, act = picking && canAct();
-  const ms = picking ? legal(S.open, sum(S.dice)) : [];
-  const fits = ms.filter(m => (m & sel) === sel).reduce((a, m) => a | m, 0);   // numbers that still work with the ones picked
+  const act = S.phase === 'pick' && canAct();   // every open number can be tapped: working out which ones fit is the game
   tileEls.forEach((el, i) => {
-    const bit = 1 << i, isShut = !(S.open & bit), on = !!(sel & bit), can = !!(fits & bit);
-    el.className = 'tile' + (isShut ? ' shut' : '') + (on ? ' sel' : '') + (act && can ? ' can' : '') + (picking && !isShut && !can ? ' off' : '');
+    const bit = 1 << i, isShut = !(S.open & bit), on = !!(sel & bit);
+    el.className = 'tile' + (isShut ? ' shut' : '') + (on ? ' sel' : '') + (act && !isShut ? ' can' : '');
     el.disabled = !act || isShut;
     el.setAttribute('aria-pressed', String(on));
     el.setAttribute('aria-label', `${i + 1}${isShut ? ', shut' : on ? ', picked' : ''}`);
@@ -476,7 +472,7 @@ function renderDice(){
   const t = sum(S.dice), left = total(S.open);
   let o = '';
   if (busy || S.lobby) o = '';
-  else if (S.phase === 'pick') o = !sel ? `Make <b>${t}</b>` : total(sel) === t ? `<b>${nums(sel).length > 1 ? nums(sel).join(' + ') + ' = ' + t : 'Shut the ' + t}</b>` : `${nums(sel).join(' + ')} · <b>${t - total(sel)}</b> more to make ${t}`;
+  else if (S.phase === 'pick') o = !sel ? `Make <b>${t}</b>` : total(sel) === t ? `<b>${nums(sel).length > 1 ? nums(sel).join(' + ') + ' = ' + t : 'Shut the ' + t}</b>` : total(sel) > t ? `${nums(sel).join(' + ')} · <b>${total(sel) - t}</b> too many for ${t}` : `${nums(sel).join(' + ')} · <b>${t - total(sel)}</b> more to make ${t}`;
   else if (S.phase === 'end') o = left ? `No way to make ${t} · <b>${left}</b> left open` : '<b>All nine shut!</b>';
   else o = `${left} still open`;
   $('sumLine').innerHTML = o;
@@ -533,11 +529,7 @@ function send(t, extra){
 $('tiles').addEventListener('click', e => {
   const b = e.target.closest('.tile');
   if (!b || !canAct() || S.phase !== 'pick') return;
-  const bit = 1 << +b.dataset.n - 1, ms = legal(S.open, sum(S.dice));
-  if (sel & bit) sel ^= bit;
-  else if (ms.some(m => (m & (sel | bit)) === (sel | bit))) sel |= bit;
-  else if (ms.some(m => m & bit)) sel = bit;   // doesn't go with the others picked: start again from this one
-  else { callout("CAN'T USE " + b.dataset.n); }
+  sel ^= 1 << +b.dataset.n - 1;
   sound.click(); render();
 });
 function rollNow(n){
